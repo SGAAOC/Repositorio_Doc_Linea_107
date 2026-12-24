@@ -274,6 +274,12 @@
             <div id="gcaaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 <!-- Las tarjetas de Imagenes_GCAA_1 a Imagenes_GCAA_9 se generan con JS para soportar .png/.jpg automáticamente -->
             </div>
+
+            <!-- Mensaje sin resultados en GCAA -->
+            <div id="gcaaNoResults" class="hidden text-center py-8">
+                <i class="fa-solid fa-image text-3xl text-gray-300 mb-2"></i>
+                <p class="text-gray-500 text-sm font-medium">No se encontraron imágenes GCAA que coincidan con la búsqueda.</p>
+            </div>
         </section>
         
     </main>
@@ -497,6 +503,7 @@
             }
             const input = document.getElementById("searchInput").value.toLowerCase();
             const cards = document.querySelectorAll(".gcaa-card");
+            const noResultsEl = document.getElementById("gcaaNoResults");
             let visible = 0;
 
             cards.forEach(card => {
@@ -508,6 +515,13 @@
 
             const countEl = document.getElementById("gcaaCount");
             if (countEl) countEl.textContent = `${visible} imágenes`;
+            if (noResultsEl) {
+                if (visible === 0) {
+                    noResultsEl.classList.remove("hidden");
+                } else {
+                    noResultsEl.classList.add("hidden");
+                }
+            }
         };
 
         document.addEventListener("DOMContentLoaded", renderGcaaGallery);
@@ -559,8 +573,6 @@
                         <i class="fa-solid fa-arrow-right-to-bracket mr-1.5"></i> Ingresar
                     </button>
                 </div>
-
-                    </div>
             </form>
         </div>
     </div>
