@@ -284,7 +284,7 @@
                         <i class="fa-solid fa-sliders"></i> Modo edición activo
                     </p>
                     <p class="text-amber-800 mt-0.5">
-                        Usa <span class="font-semibold">← / →</span> para cambiar de lugar, <span class="font-semibold">✕</span> para eliminar o agrega una nueva imagen. Los cambios se guardan en este navegador.
+                        <span class="font-semibold">Arrastra</span> una tarjeta al lugar que quieras (las demás se desplazan en vivo), usa <span class="font-semibold">✕</span> para eliminar o agrega una nueva imagen. Los cambios se guardan en este navegador.
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -589,28 +589,61 @@
             }
         }
 
-        function renderGcaaGallery() {
+        let gcaaDragState = null;
+
+        function captureGcaaRects(grid) {
+            const rects = new Map();
+            grid.querySelectorAll(".gcaa-card[data-id]").forEach(card => {
+                if (card.classList.contains("gcaa-dragging-hidden")) return;
+                rects.set(card.dataset.id, card.getBoundingClientRect());
+            });
+            return rects;
+        }
+
+        function animateGcaaFlip(grid, prevRects) {
+            grid.querySelectorAll(".gcaa-card[data-id]").forEach(card => {
+                if (card.classList.contains("gcaa-dragging-hidden")) return;
+                const prev = prevRects.get(card.dataset.id);
+                if (!prev) return;
+                const next = card.getBoundingClientRect();
+                const dx = prev.left - next.left;
+                const dy = prev.top - next.top;
+                if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+                card.style.transition = "none";
+                card.style.transform = `translate(${dx}px, ${dy}px)`;
+                card.getBoundingClientRect();
+                card.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+                card.style.transform = "";
+                card.addEventListener("transitionend", function cleanup() {
+                    card.style.transition = "";
+                    card.removeEventListener("transitionend", cleanup);
+                }, { once: true });
+            });
+        }
+
+        function renderGcaaGallery(skipFlip = false) {
             const grid = document.getElementById("gcaaGrid");
             const countEl = document.getElementById("gcaaCount");
             if (!grid) return;
 
+            const prevRects = skipFlip ? new Map() : captureGcaaRects(grid);
             if (countEl) countEl.textContent = `${gcaaItems.length} imágenes`;
 
             grid.innerHTML = gcaaItems.map((item, index) => {
                 const primarySrc = getGcaaItemSrc(item);
                 const fallbackSrc = (!item.dataUrl && !item.src) ? `${GCAA_BASE_PATH}/${item.name}.jpg` : "";
                 const searchText = `${item.name} ${item.title} ${item.tag} gcaa`.toLowerCase();
+                const isDraggedOrigin = gcaaDragState && gcaaDragState.id === String(item.id);
 
                 const editControls = gcaaEditMode ? `
                     <div class="absolute top-2 left-2 right-2 z-10 flex items-center justify-between pointer-events-none">
-                        <div class="flex items-center gap-1 pointer-events-auto bg-black/70 rounded-lg p-1">
-                            <button type="button" onclick="event.stopPropagation(); moveGcaaItem(${index}, -1)" ${index === 0 ? "disabled" : ""} class="text-white hover:bg-white/20 disabled:opacity-35 px-2 py-1 rounded text-xs cursor-pointer" title="Mover izquierda">
-                                <i class="fa-solid fa-arrow-left"></i>
-                            </button>
-                            <span class="text-[11px] font-mono text-white px-1">${index + 1}</span>
-                            <button type="button" onclick="event.stopPropagation(); moveGcaaItem(${index}, 1)" ${index === gcaaItems.length - 1 ? "disabled" : ""} class="text-white hover:bg-white/20 disabled:opacity-35 px-2 py-1 rounded text-xs cursor-pointer" title="Mover derecha">
-                                <i class="fa-solid fa-arrow-right"></i>
-                            </button>
+                        <div class="gcaa-drag-handle pointer-events-auto bg-black/75 hover:bg-black/90 text-white rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold cursor-grab active:cursor-grabbing shadow"
+                             onmousedown="startGcaaPointerDrag(event, '${item.id}')"
+                             ontouchstart="startGcaaPointerDrag(event, '${item.id}')"
+                             title="Arrastrar para cambiar de lugar">
+                            <i class="fa-solid fa-grip-vertical text-amber-300"></i>
+                            <span class="font-mono text-[11px]">${index + 1}</span>
                         </div>
                         <button type="button" onclick="event.stopPropagation(); deleteGcaaItem(${index})" class="pointer-events-auto bg-red-600 hover:bg-red-700 text-white w-7 h-7 rounded-lg shadow flex items-center justify-center text-xs cursor-pointer" title="Eliminar imagen">
                             <i class="fa-solid fa-xmark"></i>
@@ -623,20 +656,138 @@
                     : `onerror="this.closest('.gcaa-card').style.display = 'none';"`;
 
                 return `
-                    <div class="gcaa-card bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border ${gcaaEditMode ? "border-amber-400 ring-2 ring-amber-200" : "border-gray-100"} overflow-hidden flex flex-col relative" data-title="${searchText}">
+                    <div class="gcaa-card bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border ${gcaaEditMode ? "border-amber-400 ring-2 ring-amber-200" : "border-gray-100"} overflow-hidden flex flex-col relative select-none ${isDraggedOrigin ? "gcaa-dragging-hidden opacity-25 border-dashed border-amber-500" : ""}"
+                         data-id="${item.id}"
+                         data-title="${searchText}">
                         ${editControls}
-                        <button type="button" onclick="openImageViewer('${item.title}', this.querySelector('img').src)" class="relative bg-gray-100 h-60 w-full overflow-hidden group cursor-pointer flex items-center justify-center">
+                        <button type="button"
+                                onmousedown="${gcaaEditMode ? `startGcaaPointerDrag(event, '${item.id}')` : ""}"
+                                ontouchstart="${gcaaEditMode ? `startGcaaPointerDrag(event, '${item.id}')` : ""}"
+                                onclick="if (!gcaaEditMode) openImageViewer('${item.title}', this.querySelector('img').src)"
+                                class="relative bg-gray-100 h-60 w-full overflow-hidden group ${gcaaEditMode ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} flex items-center justify-center">
                             <img
                                 src="${primarySrc}"
                                 alt="${item.title}"
                                 loading="lazy"
+                                draggable="false"
                                 ${onErrorAttr}
-                                class="w-full h-full object-contain p-2 group-hover:scale-[1.03] transition-transform duration-200"
+                                class="w-full h-full object-contain p-2 group-hover:scale-[1.03] transition-transform duration-200 pointer-events-none"
                             >
                         </button>
                     </div>
                 `;
             }).join("");
+
+            if (!skipFlip && prevRects.size > 0) {
+                animateGcaaFlip(grid, prevRects);
+            }
+        }
+
+        function startGcaaPointerDrag(event, itemId) {
+            if (!gcaaEditMode) return;
+            if (event.type === "mousedown" && event.button !== 0) return;
+
+            const point = event.touches ? event.touches[0] : event;
+            const grid = document.getElementById("gcaaGrid");
+            const sourceCard = grid ? grid.querySelector(`.gcaa-card[data-id="${itemId}"]`) : null;
+            const item = gcaaItems.find(x => String(x.id) === String(itemId));
+            if (!sourceCard || !item) return;
+
+            const rect = sourceCard.getBoundingClientRect();
+            const ghost = document.createElement("div");
+            ghost.id = "gcaaDragGhost";
+            ghost.className = "fixed z-50 pointer-events-none rounded-xl shadow-2xl border-2 border-amber-500 bg-white overflow-hidden";
+            ghost.style.width = `${rect.width}px`;
+            ghost.style.height = `${rect.height}px`;
+            ghost.style.left = `${rect.left}px`;
+            ghost.style.top = `${rect.top}px`;
+            ghost.style.transform = "scale(1.04) rotate(1deg)";
+            ghost.innerHTML = `<img src="${getGcaaItemSrc(item)}" class="w-full h-full object-contain p-2 bg-gray-100">`;
+            document.body.appendChild(ghost);
+
+            gcaaDragState = {
+                id: String(itemId),
+                offsetX: point.clientX - rect.left,
+                offsetY: point.clientY - rect.top,
+                startX: point.clientX,
+                startY: point.clientY,
+                moved: false
+            };
+
+            renderGcaaGallery(true);
+            filterDocuments();
+
+            document.addEventListener("mousemove", moveGcaaPointerDrag);
+            document.addEventListener("mouseup", endGcaaPointerDrag);
+            document.addEventListener("touchmove", moveGcaaPointerDrag, { passive: false });
+            document.addEventListener("touchend", endGcaaPointerDrag);
+        }
+
+        function moveGcaaPointerDrag(event) {
+            if (!gcaaDragState) return;
+            const point = event.touches ? event.touches[0] : event;
+            if (event.touches) event.preventDefault();
+
+            const dx = point.clientX - gcaaDragState.startX;
+            const dy = point.clientY - gcaaDragState.startY;
+            if (Math.hypot(dx, dy) > 6) gcaaDragState.moved = true;
+
+            const ghost = document.getElementById("gcaaDragGhost");
+            if (ghost) {
+                ghost.style.left = `${point.clientX - gcaaDragState.offsetX}px`;
+                ghost.style.top = `${point.clientY - gcaaDragState.offsetY}px`;
+            }
+
+            const grid = document.getElementById("gcaaGrid");
+            if (!grid) return;
+
+            const currentIndex = gcaaItems.findIndex(x => String(x.id) === gcaaDragState.id);
+            if (currentIndex === -1) return;
+
+            const cards = Array.from(grid.querySelectorAll(".gcaa-card[data-id]"));
+            for (let i = 0; i < cards.length; i++) {
+                const card = cards[i];
+                const targetId = card.dataset.id;
+                if (targetId === gcaaDragState.id) continue;
+
+                const r = card.getBoundingClientRect();
+                const insideX = point.clientX >= r.left && point.clientX <= r.right;
+                const insideY = point.clientY >= r.top && point.clientY <= r.bottom;
+                if (insideX && insideY) {
+                    const targetIndex = gcaaItems.findIndex(x => String(x.id) === String(targetId));
+                    if (targetIndex !== -1 && targetIndex !== currentIndex) {
+                        const [moved] = gcaaItems.splice(currentIndex, 1);
+                        gcaaItems.splice(targetIndex, 0, moved);
+                        renderGcaaGallery(false);
+                        filterDocuments();
+                    }
+                    break;
+                }
+            }
+        }
+
+        function endGcaaPointerDrag() {
+            if (!gcaaDragState) return;
+            const draggedId = gcaaDragState.id;
+            const wasClick = !gcaaDragState.moved;
+
+            const ghost = document.getElementById("gcaaDragGhost");
+            if (ghost) ghost.remove();
+
+            gcaaDragState = null;
+            document.removeEventListener("mousemove", moveGcaaPointerDrag);
+            document.removeEventListener("mouseup", endGcaaPointerDrag);
+            document.removeEventListener("touchmove", moveGcaaPointerDrag);
+            document.removeEventListener("touchend", endGcaaPointerDrag);
+
+            saveGcaaItems();
+            renderGcaaGallery(true);
+            filterDocuments();
+
+            if (wasClick) {
+                const item = gcaaItems.find(x => String(x.id) === String(draggedId));
+                if (item) openImageViewer(item.title, getGcaaItemSrc(item));
+            }
         }
 
         let viewerScale = 1;
