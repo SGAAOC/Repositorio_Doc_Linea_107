@@ -256,7 +256,7 @@
 
         <!-- Sección: Galería Imágenes GCAA -->
         <section id="gcaaSection" class="mt-12 pt-8 border-t border-gray-200">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <div>
                     <h3 class="text-xl font-bold text-gray-800 flex items-center">
                         <i class="fa-solid fa-images text-essalud-secondary mr-2"></i>
@@ -266,9 +266,39 @@
                         Afiches, números de contacto, horarios y directorios extraídos de la hoja <span class="font-semibold">IMAGENES GCAA</span>. Haz clic para ampliar.
                     </p>
                 </div>
-                <span id="gcaaCount" class="text-xs bg-essalud-light text-essalud-primary px-3 py-1 rounded-full font-semibold self-start sm:self-auto">
-                    9 imágenes
-                </span>
+                <div class="flex items-center gap-2 self-start sm:self-auto">
+                    <span id="gcaaCount" class="text-xs bg-essalud-light text-essalud-primary px-3 py-1.5 rounded-full font-semibold">
+                        9 imágenes
+                    </span>
+                    <button type="button" id="gcaaEditBtn" onclick="toggleGcaaEditMode()" class="bg-essalud-primary hover:bg-essalud-dark text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-sm transition-colors flex items-center cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square mr-1.5"></i>
+                        <span>Editar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Barra de edición GCAA (solo visible en modo Editar) -->
+            <div id="gcaaEditToolbar" class="hidden mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div class="text-xs text-amber-900">
+                    <p class="font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-sliders"></i> Modo edición activo
+                    </p>
+                    <p class="text-amber-800 mt-0.5">
+                        Usa <span class="font-semibold">← / →</span> para cambiar de lugar, <span class="font-semibold">✕</span> para eliminar o agrega una nueva imagen. Los cambios se guardan en este navegador.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="triggerGcaaAddImage()" class="bg-essalud-secondary hover:bg-teal-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors flex items-center cursor-pointer">
+                        <i class="fa-solid fa-plus mr-1.5"></i> Nueva imagen
+                    </button>
+                    <input type="file" id="gcaaFileInput" accept="image/*" multiple class="hidden" onchange="handleGcaaFileUpload(event)">
+                    <button type="button" onclick="resetGcaaOrder()" class="bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer">
+                        Restaurar original
+                    </button>
+                    <button type="button" onclick="exportGcaaConfig()" class="bg-essalud-dark hover:bg-blue-950 text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer">
+                        Copiar orden JSON
+                    </button>
+                </div>
             </div>
 
             <div id="gcaaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -425,36 +455,182 @@
         });
 
         const GCAA_BASE_PATH = "assets/imagenes-gcaa";
-        const GCAA_ITEMS = [
-            { id: 1, name: "Imagenes_GCAA_1", title: "GCAA 1 - Central telefónica y opciones", tag: "Central / Opciones" },
-            { id: 2, name: "Imagenes_GCAA_2", title: "GCAA 2 - Línea de contacto y recordatorios", tag: "Contacto" },
-            { id: 3, name: "Imagenes_GCAA_3", title: "GCAA 3 - EsSalud MiConsulta", tag: "MiConsulta" },
-            { id: 4, name: "Imagenes_GCAA_4", title: "GCAA 4 - Citas Hospital Rebagliati", tag: "Citas" },
-            { id: 5, name: "Imagenes_GCAA_5", title: "GCAA 5 - Prevenir EsSalud", tag: "Campaña" },
-            { id: 6, name: "Imagenes_GCAA_6", title: "GCAA 6 - Directorio Intercultural", tag: "Directorio" },
-            { id: 7, name: "Imagenes_GCAA_7", title: "GCAA 7 - Indicaciones adicionales", tag: "Indicaciones" },
-            { id: 8, name: "Imagenes_GCAA_8", title: "GCAA 8 - Material informativo", tag: "Informativo" },
-            { id: 9, name: "Imagenes_GCAA_9", title: "GCAA 9 - Material complementario", tag: "Complementario" }
+        const GCAA_STORAGE_KEY = "linea107_gcaa_gallery_v1";
+        const GCAA_DEFAULT_ITEMS = [
+            { id: "gcaa-1", name: "Imagenes_GCAA_1", title: "GCAA 1", tag: "Central / Opciones" },
+            { id: "gcaa-2", name: "Imagenes_GCAA_2", title: "GCAA 2", tag: "Contacto" },
+            { id: "gcaa-3", name: "Imagenes_GCAA_3", title: "GCAA 3", tag: "MiConsulta" },
+            { id: "gcaa-4", name: "Imagenes_GCAA_4", title: "GCAA 4", tag: "Citas" },
+            { id: "gcaa-5", name: "Imagenes_GCAA_5", title: "GCAA 5", tag: "Campaña" },
+            { id: "gcaa-6", name: "Imagenes_GCAA_6", title: "GCAA 6", tag: "Directorio" },
+            { id: "gcaa-7", name: "Imagenes_GCAA_7", title: "GCAA 7", tag: "Indicaciones" },
+            { id: "gcaa-8", name: "Imagenes_GCAA_8", title: "GCAA 8", tag: "Informativo" },
+            { id: "gcaa-9", name: "Imagenes_GCAA_9", title: "GCAA 9", tag: "Complementario" }
         ];
+
+        let gcaaEditMode = false;
+        let gcaaItems = loadGcaaItems();
+
+        function loadGcaaItems() {
+            try {
+                const raw = localStorage.getItem(GCAA_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) return parsed;
+                }
+            } catch (_) {}
+            return GCAA_DEFAULT_ITEMS.map(item => ({ ...item }));
+        }
+
+        function saveGcaaItems() {
+            try {
+                localStorage.setItem(GCAA_STORAGE_KEY, JSON.stringify(gcaaItems));
+            } catch (_) {
+                alert("La imagen es muy pesada para guardar en el navegador, pero se mostrará en la sesión actual.");
+            }
+        }
+
+        function getGcaaItemSrc(item) {
+            if (item.dataUrl) return item.dataUrl;
+            if (item.src) return item.src;
+            return `${GCAA_BASE_PATH}/${item.name}.png`;
+        }
+
+        function toggleGcaaEditMode() {
+            gcaaEditMode = !gcaaEditMode;
+            const toolbar = document.getElementById("gcaaEditToolbar");
+            const btn = document.getElementById("gcaaEditBtn");
+
+            if (toolbar) toolbar.classList.toggle("hidden", !gcaaEditMode);
+            if (btn) {
+                btn.innerHTML = gcaaEditMode
+                    ? '<i class="fa-solid fa-check mr-1.5"></i><span>Listo</span>'
+                    : '<i class="fa-solid fa-pen-to-square mr-1.5"></i><span>Editar</span>';
+                btn.className = gcaaEditMode
+                    ? "bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-sm transition-colors flex items-center cursor-pointer"
+                    : "bg-essalud-primary hover:bg-essalud-dark text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg shadow-sm transition-colors flex items-center cursor-pointer";
+            }
+
+            renderGcaaGallery();
+            filterDocuments();
+        }
+
+        function triggerGcaaAddImage() {
+            const input = document.getElementById("gcaaFileInput");
+            if (input) input.click();
+        }
+
+        function handleGcaaFileUpload(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+
+            files.forEach((file, idx) => {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const cleanName = file.name.replace(/\.[^/.]+$/, "");
+                    gcaaItems.push({
+                        id: `gcaa-custom-${Date.now()}-${idx}`,
+                        name: cleanName,
+                        title: cleanName,
+                        tag: "Nueva",
+                        dataUrl: e.target.result
+                    });
+                    saveGcaaItems();
+                    renderGcaaGallery();
+                    filterDocuments();
+                };
+                reader.readAsDataURL(file);
+            });
+
+            event.target.value = "";
+        }
+
+        function deleteGcaaItem(index) {
+            if (index < 0 || index >= gcaaItems.length) return;
+            gcaaItems.splice(index, 1);
+            saveGcaaItems();
+            renderGcaaGallery();
+            filterDocuments();
+        }
+
+        function moveGcaaItem(index, delta) {
+            const targetIndex = index + delta;
+            if (targetIndex < 0 || targetIndex >= gcaaItems.length) return;
+            const [moved] = gcaaItems.splice(index, 1);
+            gcaaItems.splice(targetIndex, 0, moved);
+            saveGcaaItems();
+            renderGcaaGallery();
+            filterDocuments();
+        }
+
+        function resetGcaaOrder() {
+            if (!confirm("¿Restaurar las 9 imágenes originales de GCAA?")) return;
+            localStorage.removeItem(GCAA_STORAGE_KEY);
+            gcaaItems = GCAA_DEFAULT_ITEMS.map(item => ({ ...item }));
+            renderGcaaGallery();
+            filterDocuments();
+        }
+
+        function exportGcaaConfig() {
+            const summary = gcaaItems.map((item, idx) => ({
+                orden: idx + 1,
+                nombre: item.name,
+                origen: item.dataUrl ? "subida_local" : (item.src || `${GCAA_BASE_PATH}/${item.name}`)
+            }));
+            const text = JSON.stringify(summary, null, 2);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    alert("Orden de imágenes GCAA copiado al portapapeles en formato JSON.");
+                }).catch(() => {
+                    prompt("Copia el orden JSON:", text);
+                });
+            } else {
+                prompt("Copia el orden JSON:", text);
+            }
+        }
 
         function renderGcaaGallery() {
             const grid = document.getElementById("gcaaGrid");
+            const countEl = document.getElementById("gcaaCount");
             if (!grid) return;
 
-            grid.innerHTML = GCAA_ITEMS.map(item => {
-                const pngSrc = `${GCAA_BASE_PATH}/${item.name}.png`;
-                const jpgSrc = `${GCAA_BASE_PATH}/${item.name}.jpg`;
+            if (countEl) countEl.textContent = `${gcaaItems.length} imágenes`;
+
+            grid.innerHTML = gcaaItems.map((item, index) => {
+                const primarySrc = getGcaaItemSrc(item);
+                const fallbackSrc = (!item.dataUrl && !item.src) ? `${GCAA_BASE_PATH}/${item.name}.jpg` : "";
                 const searchText = `${item.name} ${item.title} ${item.tag} gcaa`.toLowerCase();
 
+                const editControls = gcaaEditMode ? `
+                    <div class="absolute top-2 left-2 right-2 z-10 flex items-center justify-between pointer-events-none">
+                        <div class="flex items-center gap-1 pointer-events-auto bg-black/70 rounded-lg p-1">
+                            <button type="button" onclick="event.stopPropagation(); moveGcaaItem(${index}, -1)" ${index === 0 ? "disabled" : ""} class="text-white hover:bg-white/20 disabled:opacity-35 px-2 py-1 rounded text-xs cursor-pointer" title="Mover izquierda">
+                                <i class="fa-solid fa-arrow-left"></i>
+                            </button>
+                            <span class="text-[11px] font-mono text-white px-1">${index + 1}</span>
+                            <button type="button" onclick="event.stopPropagation(); moveGcaaItem(${index}, 1)" ${index === gcaaItems.length - 1 ? "disabled" : ""} class="text-white hover:bg-white/20 disabled:opacity-35 px-2 py-1 rounded text-xs cursor-pointer" title="Mover derecha">
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        </div>
+                        <button type="button" onclick="event.stopPropagation(); deleteGcaaItem(${index})" class="pointer-events-auto bg-red-600 hover:bg-red-700 text-white w-7 h-7 rounded-lg shadow flex items-center justify-center text-xs cursor-pointer" title="Eliminar imagen">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                ` : "";
+
+                const onErrorAttr = fallbackSrc
+                    ? `onerror="if (!this.dataset.triedFallback) { this.dataset.triedFallback = '1'; this.src = '${fallbackSrc}'; } else { this.closest('.gcaa-card').style.display = 'none'; }"`
+                    : `onerror="this.closest('.gcaa-card').style.display = 'none';"`;
+
                 return `
-                    <div class="gcaa-card bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-gray-100 overflow-hidden flex flex-col" data-title="${searchText}">
+                    <div class="gcaa-card bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border ${gcaaEditMode ? "border-amber-400 ring-2 ring-amber-200" : "border-gray-100"} overflow-hidden flex flex-col relative" data-title="${searchText}">
+                        ${editControls}
                         <button type="button" onclick="openImageViewer('${item.title}', this.querySelector('img').src)" class="relative bg-gray-100 h-60 w-full overflow-hidden group cursor-pointer flex items-center justify-center">
                             <img
-                                src="${pngSrc}"
-                                data-fallback="${jpgSrc}"
+                                src="${primarySrc}"
                                 alt="${item.title}"
                                 loading="lazy"
-                                onerror="if (!this.dataset.triedFallback) { this.dataset.triedFallback = '1'; this.src = this.dataset.fallback; } else { this.closest('.gcaa-card').style.display = 'none'; }"
+                                ${onErrorAttr}
                                 class="w-full h-full object-contain p-2 group-hover:scale-[1.03] transition-transform duration-200"
                             >
                         </button>
