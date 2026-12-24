@@ -448,35 +448,113 @@
 
                 return `
                     <div class="gcaa-card bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-gray-100 overflow-hidden flex flex-col" data-title="${searchText}">
-                        <button type="button" onclick="openImageViewer('${item.title}', this.querySelector('img').src)" class="relative bg-gray-100 h-52 w-full overflow-hidden group cursor-pointer text-left">
+                        <button type="button" onclick="openImageViewer('${item.title}', this.querySelector('img').src)" class="relative bg-gray-100 h-60 w-full overflow-hidden group cursor-pointer flex items-center justify-center">
                             <img
                                 src="${pngSrc}"
                                 data-fallback="${jpgSrc}"
                                 alt="${item.title}"
                                 loading="lazy"
                                 onerror="if (!this.dataset.triedFallback) { this.dataset.triedFallback = '1'; this.src = this.dataset.fallback; } else { this.closest('.gcaa-card').style.display = 'none'; }"
-                                class="w-full h-full object-contain p-2 group-hover:scale-[1.02] transition-transform duration-200"
+                                class="w-full h-full object-contain p-2 group-hover:scale-[1.03] transition-transform duration-200"
                             >
                         </button>
-                        <div class="px-4 py-3 border-t border-gray-100 flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold text-gray-800 truncate">${item.title}</p>
-                                <p class="text-[11px] text-gray-500">${item.name}</p>
-                            </div>
-                            <span class="text-[11px] font-semibold bg-essalud-light text-essalud-primary px-2.5 py-1 rounded-md shrink-0">
-                                ${item.tag}
-                            </span>
-                        </div>
                     </div>
                 `;
             }).join("");
         }
 
+        let viewerScale = 1;
+        let viewerPanX = 0;
+        let viewerPanY = 0;
+        let isDraggingImage = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let dragMoved = false;
+
+        function applyImageTransform() {
+            const img = document.getElementById("imageViewerImg");
+            const label = document.getElementById("zoomLevelLabel");
+            if (!img) return;
+            img.style.transform = `translate(${viewerPanX}px, ${viewerPanY}px) scale(${viewerScale})`;
+            img.style.cursor = viewerScale > 1 ? (isDraggingImage ? "grabbing" : "grab") : "zoom-in";
+            if (label) label.textContent = `${Math.round(viewerScale * 100)}%`;
+        }
+
+        function setImageZoom(nextScale) {
+            viewerScale = Math.min(4, Math.max(1, Number(nextScale.toFixed(2))));
+            if (viewerScale === 1) {
+                viewerPanX = 0;
+                viewerPanY = 0;
+            }
+            applyImageTransform();
+        }
+
+        function zoomInImage() {
+            setImageZoom(viewerScale + 0.35);
+        }
+
+        function zoomOutImage() {
+            setImageZoom(viewerScale - 0.35);
+        }
+
+        function resetImageZoom() {
+            viewerScale = 1;
+            viewerPanX = 0;
+            viewerPanY = 0;
+            applyImageTransform();
+        }
+
+        function toggleQuickZoom(event) {
+            event.stopPropagation();
+            if (dragMoved) {
+                dragMoved = false;
+                return;
+            }
+            if (viewerScale > 1) {
+                resetImageZoom();
+            } else {
+                setImageZoom(2);
+            }
+        }
+
+        function handleImageWheel(event) {
+            event.preventDefault();
+            const delta = event.deltaY < 0 ? 0.25 : -0.25;
+            setImageZoom(viewerScale + delta);
+        }
+
+        function startImageDrag(event) {
+            if (viewerScale <= 1 || event.button !== 0) return;
+            isDraggingImage = true;
+            dragMoved = false;
+            dragStartX = event.clientX - viewerPanX;
+            dragStartY = event.clientY - viewerPanY;
+            applyImageTransform();
+        }
+
+        function dragImage(event) {
+            if (!isDraggingImage) return;
+            const nextX = event.clientX - dragStartX;
+            const nextY = event.clientY - dragStartY;
+            if (Math.abs(nextX - viewerPanX) > 3 || Math.abs(nextY - viewerPanY) > 3) {
+                dragMoved = true;
+            }
+            viewerPanX = nextX;
+            viewerPanY = nextY;
+            applyImageTransform();
+        }
+
+        function stopImageDrag() {
+            if (!isDraggingImage) return;
+            isDraggingImage = false;
+            applyImageTransform();
+        }
+
         function openImageViewer(title, src) {
-            document.getElementById("imageViewerTitle").textContent = title;
             const img = document.getElementById("imageViewerImg");
             img.src = src;
             img.alt = title;
+            resetImageZoom();
             const modal = document.getElementById("imageViewerModal");
             modal.classList.remove("hidden");
             modal.classList.add("flex");
@@ -486,6 +564,7 @@
             const modal = document.getElementById("imageViewerModal");
             modal.classList.add("hidden");
             modal.classList.remove("flex");
+            resetImageZoom();
             document.getElementById("imageViewerImg").src = "";
         }
 
@@ -577,15 +656,33 @@
         </div>
     </div>
 
-    <!-- Modal visor de imagen GCAA -->
-    <div id="imageViewerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-xs px-4" onclick="handleImageViewerBackdrop(event)">
-        <div class="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-4xl overflow-hidden">
-            <div class="bg-essalud-dark text-white px-5 py-3 flex items-center justify-between">
-                <h3 id="imageViewerTitle" class="font-bold text-sm truncate">Vista ampliada</h3>
-                <button type="button" onclick="closeImageViewer()" class="text-blue-100 hover:text-white text-xl leading-none cursor-pointer" title="Cerrar">&times;</button>
+    <!-- Modal visor de imagen GCAA con zoom y arrastre -->
+    <div id="imageViewerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-xs px-4" onclick="handleImageViewerBackdrop(event)">
+        <div class="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-5xl overflow-hidden">
+            <div class="bg-essalud-dark text-white px-5 py-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="zoomOutImage()" class="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer" title="Alejar">
+                        <i class="fa-solid fa-magnifying-glass-minus"></i>
+                    </button>
+                    <span id="zoomLevelLabel" class="text-xs font-mono bg-black/30 px-2.5 py-1 rounded-md min-w-[56px] text-center">100%</span>
+                    <button type="button" onclick="zoomInImage()" class="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer" title="Acercar">
+                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                    </button>
+                    <button type="button" onclick="resetImageZoom()" class="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg cursor-pointer" title="Restablecer zoom">
+                        Restablecer
+                    </button>
+                </div>
+                <button type="button" onclick="closeImageViewer()" class="text-blue-100 hover:text-white text-2xl leading-none cursor-pointer" title="Cerrar">&times;</button>
             </div>
-            <div class="bg-gray-900 p-4 flex items-center justify-center max-h-[78vh] overflow-auto">
-                <img id="imageViewerImg" src="" alt="" class="max-w-full max-h-[72vh] object-contain rounded-lg">
+            <div id="imageViewerCanvas" class="bg-gray-900 p-4 flex items-center justify-center h-[78vh] overflow-hidden select-none relative"
+                 onwheel="handleImageWheel(event)"
+                 onmousedown="startImageDrag(event)"
+                 onmousemove="dragImage(event)"
+                 onmouseup="stopImageDrag()"
+                 onmouseleave="stopImageDrag()">
+                <img id="imageViewerImg" src="" alt="" draggable="false"
+                     class="max-w-full max-h-full object-contain rounded-lg transition-transform duration-100 ease-out cursor-zoom-in"
+                     onclick="toggleQuickZoom(event)">
             </div>
         </div>
     </div>
